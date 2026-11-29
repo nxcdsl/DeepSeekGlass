@@ -421,7 +421,7 @@ final class AppSettings {
             text = text.replacingOccurrences(of: "{date}", with: "")
         }
         if diagramMode {
-            text += "\n\n需要呈现结构、流程或对比时，可以用 mermaid 代码块画图代替表格；其余情况照常回答。"
+            text += "\n\n需要呈现结构、流程或对比时，可以用 mermaid 代码块画图代替表格：节点文字简短，二十个节点以内，不要用括号、箭头或破折号装饰；平常照常回答。"
         }
         return text
     }

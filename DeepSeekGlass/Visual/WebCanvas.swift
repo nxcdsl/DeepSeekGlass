@@ -27,6 +27,7 @@ struct WebCanvas: UIViewRepresentable {
     var source: Source
     var scrollEnabled: Bool = true
     var box: WebViewBox = WebViewBox()
+    var fitContent: Bool = false
     @Binding var isLoading: Bool
     @Binding var errorText: String?
     @Binding var jsErrors: Int
@@ -68,6 +69,16 @@ struct WebCanvas: UIViewRepresentable {
             WKUserScript(source: monitor, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         )
         configuration.userContentController.add(context.coordinator, name: "dslog")
+
+        if fitContent {
+            configuration.userContentController.addUserScript(
+                WKUserScript(
+                    source: "document.documentElement.classList.add('fit');",
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: true
+                )
+            )
+        }
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator

@@ -20,6 +20,7 @@ struct DiagramBlockView: View {
                         source: .file(pageURL, pageURL.deletingLastPathComponent()),
                         scrollEnabled: false,
                         box: box,
+                        fitContent: true,
                         isLoading: $isLoading,
                         errorText: $errorText,
                         jsErrors: $jsErrors

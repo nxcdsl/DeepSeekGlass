@@ -58,6 +58,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations" "$APP/Info.plist" || true
           echo "== mermaid =="
           test -f "$APP/mermaid.min.js" && echo "mermaid.min.js ok $(wc -c < "$APP/mermaid.min.js") bytes" || echo "MISSING mermaid.min.js"
+          test -f "$APP/diagram.js" && echo "diagram.js ok $(wc -c < "$APP/diagram.js") bytes" || echo "MISSING diagram.js"
           echo "== binary =="
           lipo -info "$APP/DeepSeekGlass" || true
           du -sh "$APP"
