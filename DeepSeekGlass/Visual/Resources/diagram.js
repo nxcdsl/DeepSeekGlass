@@ -94,7 +94,23 @@
       '<pre class="code"></pre></div>';
     var code = document.querySelector(".code");
     if (code) code.textContent = detail;
+    document.documentElement.classList.add("done");
     report(message);
+  }
+
+  function fitToWidth() {
+    var stage = document.getElementById("stage");
+    if (!stage) return;
+    var svg = stage.querySelector("svg");
+    if (!svg) return;
+    var box = svg.viewBox && svg.viewBox.baseVal;
+    var available = stage.clientWidth - 24;
+    if (!box || !box.width || available <= 0) return;
+    var scale = available / box.width;
+    svg.setAttribute("width", available);
+    svg.setAttribute("height", Math.max(1, box.height * scale));
+    svg.style.maxWidth = "100%";
+    svg.style.height = "auto";
   }
 
   function paint(svgText) {
@@ -106,7 +122,6 @@
       svg.removeAttribute("height");
       svg.style.maxWidth = "";
     }
-    document.documentElement.classList.add("done");
   }
 
   function boot() {
@@ -134,12 +149,18 @@
 
     mermaid.render("ds-diagram", code).then(function (result) {
       paint(result.svg);
+      if (window.DS_FIT !== false) fitToWidth();
+      document.documentElement.classList.add("done");
     }).catch(function (error) {
       var leftovers = document.querySelectorAll('body > svg, body > div[id^="d"]');
       for (var i = 0; i < leftovers.length; i++) leftovers[i].remove();
       showFallback(error && error.message ? error.message : String(error), source);
     });
   }
+
+  window.addEventListener("resize", function () {
+    if (window.DS_FIT !== false) fitToWidth();
+  });
 
   if (window.mermaid) {
     boot();
