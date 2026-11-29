@@ -46,6 +46,22 @@ jobs:
           /usr/bin/zip -qry DeepSeekGlass-unsigned.ipa Payload
           ls -lh DeepSeekGlass-unsigned.ipa
 
+      - name: Verify bundle
+        run: |
+          set -euo pipefail
+          APP="Payload/DeepSeekGlass.app"
+          echo "== bundle =="
+          ls -la "$APP"
+          echo "== info.plist =="
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations" "$APP/Info.plist" || true
+          echo "== mermaid =="
+          test -f "$APP/mermaid.min.js" && echo "mermaid.min.js ok $(wc -c < "$APP/mermaid.min.js") bytes" || echo "MISSING mermaid.min.js"
+          echo "== binary =="
+          lipo -info "$APP/DeepSeekGlass" || true
+          du -sh "$APP"
+
       - uses: actions/upload-artifact@v4
         with:
           name: DeepSeekGlass-unsigned-ipa
