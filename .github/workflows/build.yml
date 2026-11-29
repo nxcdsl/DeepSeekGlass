@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -69,3 +72,17 @@ jobs:
           path: DeepSeekGlass-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish release asset
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "Payload/DeepSeekGlass.app/Info.plist")
+          TAG="v$VERSION"
+          ASSET="DeepSeekGlass-$VERSION-unsigned.ipa"
+          cp DeepSeekGlass-unsigned.ipa "$ASSET"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "DeepSeek Glass $VERSION" --notes "自动构建产物（未签名）"
+          gh release upload "$TAG" "$ASSET" --clobber
+          echo "published $TAG/$ASSET"
