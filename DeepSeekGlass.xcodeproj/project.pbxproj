@@ -256,7 +256,7 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = DeepSeekGlass/Info.plist;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = DeepSeek;
 				INFOPLIST_KEY_NSCameraUsageDescription = "拍摄照片，发送给 DeepSeek 分析。";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
@@ -292,7 +292,7 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = DeepSeekGlass/Info.plist;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = DeepSeek;
 				INFOPLIST_KEY_NSCameraUsageDescription = "拍摄照片，发送给 DeepSeek 分析。";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
