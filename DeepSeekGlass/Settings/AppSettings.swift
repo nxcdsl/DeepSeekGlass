@@ -106,8 +106,15 @@ struct ModelChoice: Identifiable, Hashable, Sendable {
     var provider: APIProvider
     var model: String
     var title: String
+    var subtitle: String = ""
+    /// Optional endpoint override: picking the entry also switches the address.
+    var endpoint: String?
 
-    var id: String { "\(provider.rawValue):\(model)" }
+    var id: String { "\(provider.rawValue):\(model):\(endpoint ?? "")" }
+
+    var menuTitle: String {
+        subtitle.isEmpty ? title : "\(title) · \(subtitle)"
+    }
 }
 
 enum ConsumptionLevel: String, CaseIterable, Identifiable, Hashable, Sendable {
@@ -508,23 +515,49 @@ final class AppSettings {
         return value.isEmpty ? "未设置" : value
     }
 
-    /// A flat list: every model the app knows about, whichever provider serves it.
+    /// A flat list: cloud, LAN and public entries side by side.
     var modelChoices: [ModelChoice] {
         var list = modelOptions.map {
-            ModelChoice(provider: .deepseek, model: $0.id, title: $0.name)
+            ModelChoice(provider: .deepseek, model: $0.id, title: $0.name, subtitle: "云端")
         }
-        var local = ["qwen3-vl-8b"]
-        let current = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        if provider == .openAICompatible, !current.isEmpty, !local.contains(current) {
-            local.insert(current, at: 0)
-        }
-        list += local.map { ModelChoice(provider: .openAICompatible, model: $0, title: $0) }
+        list.append(ModelChoice(
+            provider: .openAICompatible,
+            model: "qwen3-vl-8b",
+            title: "Qwen3-VL 8B",
+            subtitle: "局域网",
+            endpoint: Self.defaultLANEndpoint
+        ))
+        list.append(ModelChoice(
+            provider: .openAICompatible,
+            model: "qwen3-vl-8b",
+            title: "Qwen3-VL 8B",
+            subtitle: "公网",
+            endpoint: Self.defaultPublicEndpoint
+        ))
         return list
     }
 
+    static let defaultLANEndpoint = "http://192.168.1.103:8081/v1"
+    static let defaultPublicEndpoint = "https://dsh-qwen-8f3a.loca.lt/v1"
+
+    /// Label for the composer pill: model plus where it is served from.
+    var activeChoiceTitle: String {
+        if provider == .deepseek {
+            return modelOptions.first { $0.id == model }?.name ?? model
+        }
+        let host = URL(string: baseURL)?.host ?? baseURL
+        let tag = host.contains("loca.lt") ? "公网" : "局域网"
+        return "\(model) · \(tag)"
+    }
+
+    /// Picking an entry switches provider, model and (for LAN/public) the endpoint,
+    /// so it can never talk to the wrong address.
     func selectModel(_ choice: ModelChoice) {
         provider = choice.provider
         model = choice.model
+        if let endpoint = choice.endpoint {
+            baseURL = endpoint
+        }
     }
 
     var effectiveSystemPrompt: String {

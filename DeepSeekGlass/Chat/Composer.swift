@@ -67,16 +67,18 @@ struct ComposerView: View {
                             engine.settings.selectModel(choice)
                             Haptics.selection()
                         } label: {
-                            if choice.provider == engine.settings.provider,
-                               choice.model == engine.settings.model {
-                                Label(choice.title, systemImage: "checkmark")
+                            let active = choice.provider == engine.settings.provider
+                                && choice.model == engine.settings.model
+                                && (choice.endpoint == nil || choice.endpoint == engine.settings.baseURL)
+                            if active {
+                                Label(choice.menuTitle, systemImage: "checkmark")
                             } else {
-                                Text(choice.title)
+                                Text(choice.menuTitle)
                             }
                         }
                     }
                 } label: {
-                    composerPill(icon: "cpu", title: engine.settings.modelDisplayName, active: true)
+                    composerPill(icon: "cpu", title: engine.settings.activeChoiceTitle, active: true)
                 }
 
                 Menu {
