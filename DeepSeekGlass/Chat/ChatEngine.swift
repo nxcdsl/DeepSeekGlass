@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 @MainActor
 @Observable
@@ -37,6 +38,14 @@ final class ChatEngine {
     private var debugUsage: [String: Any] = [:]
     private var debugMessageCount = 0
     private var debugStopReason = ""
+    /// Keeps the app alive for a short while when the screen locks mid-answer.
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// Set when a stream died with partial text; resumed automatically on foreground.
+    private var interrupted: (conversation: UUID, message: UUID)?
+    private var continuationTries = 0
+    /// Distinguishes blocks from different stream runs of the same message, so a
+    /// continuation never reuses an existing block id.
+    private var streamRun = 0
 
     init(store: ConversationStore, settings: AppSettings, speech: SpeechController, voice: VoiceController, usage: UsageStore) {
         self.store = store
@@ -55,6 +64,8 @@ final class ChatEngine {
 
     func send() {
         guard !isStreaming else { return }
+        interrupted = nil
+        continuationTries = 0
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !pending.isEmpty else { return }
         if settings.provider == .deepseek && !settings.hasAPIKey {
@@ -105,6 +116,8 @@ final class ChatEngine {
     func regenerate() {
         guard !isStreaming, let conversationID = store.selectedID,
               var conversation = store.conversation(for: conversationID) else { return }
+        interrupted = nil
+        continuationTries = 0
 
         while let last = conversation.messages.last, last.role == .assistant {
             conversation.messages.removeLast()
@@ -143,9 +156,21 @@ final class ChatEngine {
     // MARK: - Streaming
 
     private func startStreaming(conversationID: UUID, assistantID: UUID) {
+        beginStream(conversationID: conversationID, assistantID: assistantID, continuation: false)
+    }
+
+    private func beginStream(conversationID: UUID, assistantID: UUID, continuation: Bool) {
         guard let conversation = store.conversation(for: conversationID),
-              let assistant = conversation.messages.first(where: { $0.id == assistantID }),
-              let body = makeRequestBody(conversation: conversation) else {
+              let assistant = conversation.messages.first(where: { $0.id == assistantID }) else {
+            errorMessage = "组请求失败，请检查设置。"
+            return
+        }
+
+        let requestBody: Data? = continuation
+            ? makeContinuationBody(conversation: conversation)
+            : makeRequestBody(conversation: conversation)
+
+        guard let body = requestBody else {
             errorMessage = "组请求失败，请检查设置。"
             store.update(conversationID) { conversation in
                 if let index = conversation.messages.firstIndex(where: { $0.id == assistantID }) {
@@ -156,9 +181,21 @@ final class ChatEngine {
             return
         }
 
+        if continuation {
+            store.update(conversationID) { conversation in
+                if let index = conversation.messages.firstIndex(where: { $0.id == assistantID }) {
+                    conversation.messages[index].isStreaming = true
+                    conversation.messages[index].stopReason = nil
+                    conversation.messages[index].errorText = nil
+                }
+            }
+        }
+        beginBackgroundWork()
+
         self.assistantID = assistantID
         liveConversation = conversation
         liveMessage = assistant
+        streamRun += 1
         blockMap.removeAll()
         citationCounter = 0
         firstThinkingAt = nil
@@ -191,7 +228,7 @@ final class ChatEngine {
             } catch is CancellationError {
                 self.finishStream(error: nil)
             } catch {
-                self.finishStream(error: error)
+                self.interruptionOrError(error)
             }
         }
     }
@@ -228,7 +265,7 @@ final class ChatEngine {
               let type = block["type"] as? String,
               var message = liveMessage else { return }
 
-        let id = "\(assistantID?.uuidString ?? UUID().uuidString)-\(index)"
+        let id = "\(assistantID?.uuidString ?? UUID().uuidString)-\(streamRun)-\(index)"
         var content = ContentBlock(id: id, kind: .text)
 
         switch type {
@@ -413,6 +450,7 @@ final class ChatEngine {
     private func finishStream(error: Error?) {
         guard isStreaming else { return }
         isStreaming = false
+        endBackgroundWork()
         thinkingNow = false
         task = nil
 
@@ -470,6 +508,79 @@ final class ChatEngine {
         }
 
         writeDebugLog(errorText: message.errorText ?? error.map { friendlyMessage($0) })
+    }
+
+    // MARK: - Background & continuation
+
+    private func beginBackgroundWork() {
+        endBackgroundWork()
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "ds-stream") { [weak self] in
+            self?.endBackgroundWork()
+        }
+    }
+
+    private func endBackgroundWork() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    /// A stream that died while the app was suspended: keep the partial answer and
+    /// resume it on foreground instead of failing with "网络不可用".
+    private func interruptionOrError(_ error: Error) {
+        if let message = liveMessage,
+           !message.textContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if var conversation = liveConversation,
+               let index = conversation.messages.firstIndex(where: { $0.id == message.id }) {
+                conversation.messages[index].isStreaming = false
+                conversation.messages[index].stopReason = "interrupted"
+                conversation.updatedAt = .now
+                liveConversation = conversation
+                store.replace(conversation)
+            }
+            if let conversationID = liveConversation?.id {
+                interrupted = (conversationID, message.id)
+            }
+            finishStream(error: nil)
+            // If we are still in the foreground, resume shortly on our own.
+            if UIApplication.shared.applicationState == .active {
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    self?.resumeIfNeeded()
+                }
+            }
+            return
+        }
+        finishStream(error: error)
+    }
+
+    /// Called when the app becomes active again.
+    func resumeIfNeeded() {
+        guard !isStreaming, continuationTries < 2, let ids = interrupted else { return }
+        guard let conversation = store.conversation(for: ids.conversation),
+              let message = conversation.messages.first(where: { $0.id == ids.message }),
+              !message.textContent.isEmpty else {
+            interrupted = nil
+            return
+        }
+        interrupted = nil
+        continuationTries += 1
+        beginStream(conversationID: ids.conversation, assistantID: ids.message, continuation: true)
+    }
+
+    private func makeContinuationBody(conversation: Conversation) -> Data? {
+        guard let data = makeRequestBody(conversation: conversation),
+              var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var messages = object["messages"] as? [[String: Any]] else { return nil }
+        messages.append([
+            "role": "user",
+            "content": [[
+                "type": "text",
+                "text": "请接着上面未完成的内容继续输出。不要重复已写部分，不要重新开头，不要解释或道歉。"
+            ]]
+        ])
+        object["messages"] = messages
+        return try? JSONSerialization.data(withJSONObject: object)
     }
 
     private func writeDebugLog(errorText: String?) {

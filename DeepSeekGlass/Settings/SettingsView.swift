@@ -558,6 +558,11 @@ struct SettingsView: View {
                         set: { settings.webSearch = $0 }
                     ))
                     SettingsDivider()
+                    toggleRow("结构内容用图表达", icon: "square.on.circle", isOn: Binding(
+                        get: { settings.diagramMode },
+                        set: { settings.diagramMode = $0 }
+                    ))
+                    SettingsDivider()
                     toggleRow("回答后自动朗读", icon: "speaker.wave.2", isOn: Binding(
                         get: { settings.autoReadAloud },
                         set: { settings.autoReadAloud = $0 }

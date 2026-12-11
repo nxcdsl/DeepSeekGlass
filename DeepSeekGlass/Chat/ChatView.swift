@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ChatView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var scrollPosition = ScrollPosition(edge: .bottom)
     @State private var isNearBottom = true
     @State private var isScrolling = false
@@ -148,6 +149,9 @@ struct ChatView: View {
             }
         }
         .onAppear { app.router.tabBarExpanded = false }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { engine.resumeIfNeeded() }
+        }
     }
 
     private var bottomArea: some View {

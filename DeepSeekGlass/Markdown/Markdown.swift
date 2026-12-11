@@ -10,6 +10,7 @@ struct MDBlock: Identifiable {
         case bullet(Int, String)
         case ordered(Int, Int, String)
         case code(String, String)
+        case diagram(String)
         case quote(String)
         case table([String], [[String]])
         case math(String)
@@ -60,7 +61,12 @@ enum MarkdownParser {
                     code.append(candidate)
                     i += 1
                 }
-                blocks.append(MDBlock(id: nextID(), kind: .code(language, code.joined(separator: "\n"))))
+                let body = code.joined(separator: "\n")
+                if isDiagram(language: language, code: body) {
+                    blocks.append(MDBlock(id: nextID(), kind: .diagram(body)))
+                } else {
+                    blocks.append(MDBlock(id: nextID(), kind: .code(language, body)))
+                }
                 continue
             }
 
@@ -207,22 +213,51 @@ enum MarkdownParser {
         if text.hasSuffix("|") { text.removeLast() }
         return text.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
     }
+
+    /// 判断一个代码块是不是图（Mermaid）。
+    static func isDiagram(language: String, code: String) -> Bool {
+        let lang = language.lowercased().trimmingCharacters(in: .whitespaces)
+        let languages: Set<String> = [
+            "mermaid", "mmd", "mindmap", "flowchart", "sequence", "sequencediagram",
+            "gantt", "pie", "classdiagram", "statediagram", "erdiagram", "timeline"
+        ]
+        if languages.contains(lang) { return true }
+
+        let head = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !head.isEmpty else { return false }
+        let prefixes = [
+            "graph ", "graph\n", "flowchart", "mindmap", "sequencediagram",
+            "classdiagram", "statediagram", "erdiagram", "gantt", "pie", "timeline"
+        ]
+        return prefixes.contains { head.hasPrefix($0) }
+    }
 }
 
 // MARK: - View
 
 struct MarkdownView: View {
     var text: String
+    /// While tokens are still arriving we render plain text. Re-parsing the whole
+    /// answer on every delta was the main cause of the laggy stream.
+    var isStreaming: Bool = false
     @Environment(\.dsFontScale) private var scale
 
     var body: some View {
-        let blocks = MarkdownParser.parse(text)
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(blocks) { block in
-                blockView(block)
+        if isStreaming {
+            Text(text)
+                .dsFont(17)
+                .lineSpacing(6 * CGFloat(scale))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        } else {
+            let blocks = MarkdownParser.parse(text)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(blocks) { block in
+                    blockView(block)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -258,6 +293,9 @@ struct MarkdownView: View {
                     .lineSpacing(5 * CGFloat(scale))
             }
             .padding(.leading, CGFloat(indent) * 18)
+
+        case .diagram(let code):
+            DiagramBlockView(code: code)
 
         case .code(let language, let code):
             CodeBlockView(language: language, code: code)
@@ -414,7 +452,7 @@ struct CodeBlockView: View {
                 .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7)
         }
         .fullScreenCover(isPresented: $showPreview) {
-            HTMLPreviewView(html: code)
+            VisualViewer(kind: .html(code))
         }
     }
 }
