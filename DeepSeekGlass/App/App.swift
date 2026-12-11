@@ -56,6 +56,7 @@ final class AppState {
 
 @main
 struct DeepSeekGlassApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var app = AppState()
 
     var body: some Scene {

@@ -422,6 +422,10 @@ final class AppSettings {
         didSet { defaults.set(generatesTitle, forKey: Keys.generatesTitle) }
     }
 
+    var diagramMode: Bool {
+        didSet { defaults.set(diagramMode, forKey: Keys.diagramMode) }
+    }
+
     private var storedKeys: [APIProvider: String] = [:]
 
     /// The key belonging to the currently selected provider. Each provider has
@@ -475,6 +479,9 @@ final class AppSettings {
             text = text.replacingOccurrences(of: "当前日期：{date}。", with: "")
             text = text.replacingOccurrences(of: "{date}", with: "")
         }
+        if diagramMode {
+            text += "\n\n需要呈现结构、流程或对比时，可以用 mermaid 代码块画图代替表格：优先 graph TB（从上到下），节点文字六个字以内，总量不超过十二个节点，不要用括号、箭头或破折号装饰；平常照常回答。"
+        }
         return text
     }
 
@@ -505,6 +512,7 @@ final class AppSettings {
         maxTokens = defaults.object(forKey: Keys.maxTokens) as? Int ?? 8192
         topP = defaults.object(forKey: Keys.topP) as? Double ?? 1.0
         generatesTitle = defaults.object(forKey: Keys.generatesTitle) as? Bool ?? true
+        diagramMode = defaults.object(forKey: Keys.diagramMode) as? Bool ?? true
         var keys: [APIProvider: String] = [:]
         for item in APIProvider.allCases {
             keys[item] = APIKeyInput.clean(KeychainStore.readAPIKey(for: item))
@@ -551,5 +559,6 @@ final class AppSettings {
         static let maxTokens = "settings.maxTokens"
         static let topP = "settings.topP"
         static let generatesTitle = "settings.generatesTitle"
+        static let diagramMode = "settings.diagramMode"
     }
 }

@@ -115,10 +115,10 @@ struct MessageRow: View {
                         .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7)
                 }
                 .fullScreenCover(isPresented: $showHTMLPreview) {
-                    HTMLPreviewView(html: html)
+                    VisualViewer(kind: .html(html))
                 }
             } else if !message.textContent.isEmpty {
-                MarkdownView(text: message.textContent)
+                MarkdownView(text: message.textContent, isStreaming: streaming)
             } else if streaming {
                 TypingIndicator()
                     .padding(.vertical, 2)
