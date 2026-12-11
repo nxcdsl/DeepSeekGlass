@@ -7,7 +7,7 @@ import UIKit
 @Observable
 final class ChatEngine {
     private let store: ConversationStore
-    private let settings: AppSettings
+    let settings: AppSettings
     private let usage: UsageStore
     let speech: SpeechController
     let voice: VoiceController
@@ -17,8 +17,35 @@ final class ChatEngine {
     var isStreaming = false
     var errorMessage: String?
     var toast: String?
-    var deepThinking: Bool
-    var webSearch: Bool
+    /// These proxy the settings so the composer and the settings page can never
+    /// disagree: there is exactly one stored value.
+    var deepThinking: Bool {
+        get { settings.deepThinking }
+        set { settings.deepThinking = newValue }
+    }
+    var webSearch: Bool {
+        get { settings.webSearch }
+        set { settings.webSearch = newValue }
+    }
+    /// 关闭 / 标准 / 极限, backed by deepThinking + effort in settings.
+    var reasoningLevel: ReasoningLevel {
+        get {
+            guard settings.deepThinking else { return .off }
+            return settings.effort == .max ? .max : .standard
+        }
+        set {
+            switch newValue {
+            case .off:
+                settings.deepThinking = false
+            case .standard:
+                settings.deepThinking = true
+                settings.effort = .high
+            case .max:
+                settings.deepThinking = true
+                settings.effort = .max
+            }
+        }
+    }
     var scrollTick = 0
     var thinkingNow = false
     var isTranscribing: Bool { voice.phase == .transcribing }
@@ -53,8 +80,6 @@ final class ChatEngine {
         self.speech = speech
         self.voice = voice
         self.usage = usage
-        self.deepThinking = settings.deepThinking
-        self.webSearch = settings.webSearch
         voice.onAutoStop = { [weak self] in
             self?.endVoice(cancelled: false)
         }

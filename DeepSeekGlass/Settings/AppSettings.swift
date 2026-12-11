@@ -79,9 +79,35 @@ enum ThinkingEffort: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Composer-level shortcut: off / standard / max, mapped onto deepThinking + effort.
+enum ReasoningLevel: String, CaseIterable, Identifiable, Sendable {
+    case off
+    case standard
+    case max
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "关闭"
+        case .standard: return "标准"
+        case .max: return "极限"
+        }
+    }
+}
+
 struct ModelOption: Identifiable, Hashable, Sendable {
     var id: String
     var name: String
+}
+
+/// One pickable model, independent of which provider serves it.
+struct ModelChoice: Identifiable, Hashable, Sendable {
+    var provider: APIProvider
+    var model: String
+    var title: String
+
+    var id: String { "\(provider.rawValue):\(model)" }
 }
 
 enum ConsumptionLevel: String, CaseIterable, Identifiable, Hashable, Sendable {
@@ -315,12 +341,28 @@ enum APIKeyInput {
 final class AppSettings {
     private let defaults = UserDefaults.standard
 
+    /// Each provider keeps its own endpoint, so switching models never sends a
+    /// DeepSeek request to the local server or the other way round.
+    private var storedBaseURLs: [APIProvider: String] = [:]
+
     var provider: APIProvider {
         didSet { defaults.set(provider.rawValue, forKey: Keys.provider) }
     }
 
     var baseURL: String {
-        didSet { defaults.set(baseURL, forKey: Keys.baseURL) }
+        get {
+            let stored = storedBaseURLs[provider]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !stored.isEmpty { return stored }
+            return provider == .deepseek ? "https://api.deepseek.com" : ""
+        }
+        set {
+            storedBaseURLs[provider] = newValue
+            defaults.set(newValue, forKey: baseURLKey(for: provider))
+        }
+    }
+
+    private func baseURLKey(for provider: APIProvider) -> String {
+        provider == .deepseek ? Keys.baseURLDeepSeek : Keys.baseURLLocal
     }
 
     var model: String {
@@ -466,6 +508,25 @@ final class AppSettings {
         return value.isEmpty ? "未设置" : value
     }
 
+    /// A flat list: every model the app knows about, whichever provider serves it.
+    var modelChoices: [ModelChoice] {
+        var list = modelOptions.map {
+            ModelChoice(provider: .deepseek, model: $0.id, title: $0.name)
+        }
+        var local = ["qwen3-vl-8b"]
+        let current = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if provider == .openAICompatible, !current.isEmpty, !local.contains(current) {
+            local.insert(current, at: 0)
+        }
+        list += local.map { ModelChoice(provider: .openAICompatible, model: $0, title: $0) }
+        return list
+    }
+
+    func selectModel(_ choice: ModelChoice) {
+        provider = choice.provider
+        model = choice.model
+    }
+
     var effectiveSystemPrompt: String {
         let template = persona == .custom ? customPrompt : persona.prompt
         var text = template.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -487,7 +548,21 @@ final class AppSettings {
 
     init() {
         provider = APIProvider(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .deepseek
-        baseURL = defaults.string(forKey: Keys.baseURL) ?? "https://api.deepseek.com"
+        var urls: [APIProvider: String] = [:]
+        if let legacy = defaults.string(forKey: Keys.baseURL), !legacy.isEmpty {
+            if legacy.contains("api.deepseek.com") {
+                urls[.deepseek] = legacy
+            } else {
+                urls[.openAICompatible] = legacy
+            }
+        }
+        if let deepseekURL = defaults.string(forKey: Keys.baseURLDeepSeek), !deepseekURL.isEmpty {
+            urls[.deepseek] = deepseekURL
+        }
+        if let localURL = defaults.string(forKey: Keys.baseURLLocal), !localURL.isEmpty {
+            urls[.openAICompatible] = localURL
+        }
+        storedBaseURLs = urls
         model = defaults.string(forKey: Keys.model) ?? "deepseek-flash"
         deepThinking = defaults.object(forKey: Keys.deepThinking) as? Bool ?? true
         webSearch = defaults.object(forKey: Keys.webSearch) as? Bool ?? true
@@ -535,6 +610,8 @@ final class AppSettings {
     private enum Keys {
         static let provider = "settings.provider"
         static let baseURL = "settings.baseURL"
+        static let baseURLDeepSeek = "settings.baseURL.deepseek"
+        static let baseURLLocal = "settings.baseURL.local"
         static let model = "settings.model"
         static let deepThinking = "settings.deepThinking"
         static let webSearch = "settings.webSearch"

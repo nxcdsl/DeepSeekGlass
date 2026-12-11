@@ -61,11 +61,49 @@ struct ComposerView: View {
             }
 
             HStack(spacing: 7) {
-                GlassPill(title: "深度思考", icon: "brain", isOn: engine.deepThinking) {
-                    engine.deepThinking.toggle()
+                Menu {
+                    ForEach(engine.settings.modelChoices) { choice in
+                        Button {
+                            engine.settings.selectModel(choice)
+                            Haptics.selection()
+                        } label: {
+                            if choice.provider == engine.settings.provider,
+                               choice.model == engine.settings.model {
+                                Label(choice.title, systemImage: "checkmark")
+                            } else {
+                                Text(choice.title)
+                            }
+                        }
+                    }
+                } label: {
+                    composerPill(icon: "cpu", title: engine.settings.modelDisplayName, active: true)
                 }
-                GlassPill(title: "智能搜索", icon: "globe", isOn: engine.webSearch) {
-                    engine.webSearch.toggle()
+
+                Menu {
+                    ForEach(ReasoningLevel.allCases) { level in
+                        Button {
+                            engine.reasoningLevel = level
+                            Haptics.selection()
+                        } label: {
+                            if engine.reasoningLevel == level {
+                                Label(level.title, systemImage: "checkmark")
+                            } else {
+                                Text(level.title)
+                            }
+                        }
+                    }
+                } label: {
+                    composerPill(
+                        icon: "brain",
+                        title: "思考·\(engine.reasoningLevel.title)",
+                        active: engine.deepThinking
+                    )
+                }
+
+                if engine.settings.provider == .deepseek {
+                    GlassPill(title: "智能搜索", icon: "globe", isOn: engine.webSearch) {
+                        engine.webSearch.toggle()
+                    }
                 }
 
                 Spacer(minLength: 6)
@@ -246,6 +284,23 @@ struct ComposerView: View {
             }
         }
         .frame(height: 66)
+    }
+
+    private func composerPill(icon: String, title: String, active: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .medium))
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(active ? Theme.accent : Color.secondary)
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background(
+            active ? Theme.accent.opacity(0.12) : Color.primary.opacity(0.05),
+            in: Capsule()
+        )
     }
 }
 
