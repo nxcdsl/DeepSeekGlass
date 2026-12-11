@@ -6,9 +6,17 @@ import Security
 
 enum KeychainStore {
     private static let service = "com.nxcdsl.deepseekglass"
-    private static let account = "deepseek-api-key"
+    private static let legacyAccount = "deepseek-api-key"
 
-    static func readAPIKey() -> String {
+    /// One key per provider: switching modes must never reuse the other mode's key.
+    private static func account(for provider: APIProvider) -> String {
+        switch provider {
+        case .deepseek: return "deepseek-api-key"
+        case .openAICompatible: return "local-api-key"
+        }
+    }
+
+    private static func read(account: String) -> String {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -25,8 +33,7 @@ enum KeychainStore {
         return string
     }
 
-    @discardableResult
-    static func saveAPIKey(_ value: String) -> Bool {
+    private static func save(_ value: String, account: String) -> Bool {
         let data = Data(value.utf8)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -46,13 +53,31 @@ enum KeychainStore {
         return status == errSecSuccess
     }
 
-    static func deleteAPIKey() {
+    private static func delete(account: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
         SecItemDelete(query as CFDictionary)
+    }
+
+    static func readAPIKey(for provider: APIProvider) -> String {
+        read(account: account(for: provider))
+    }
+
+    @discardableResult
+    static func saveAPIKey(_ value: String, for provider: APIProvider) -> Bool {
+        save(value, account: account(for: provider))
+    }
+
+    static func deleteAPIKey(for provider: APIProvider) {
+        delete(account: account(for: provider))
+    }
+
+    /// The single slot used before v1.1.1; migrated into the DeepSeek slot once.
+    static func readLegacyAPIKey() -> String {
+        read(account: legacyAccount)
     }
 }
 

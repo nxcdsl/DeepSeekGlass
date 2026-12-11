@@ -87,6 +87,7 @@ DeepSeekGlass/
 
 说明：
 
+- 官方与本地模式**各存一把 Key**（v1.1.1 起），切换模式不会把另一边的 Key 带过来；
 - 本地模式没有深度思考、联网搜索、语音转写，这些是 DeepSeek 服务端能力；
 - 图片走 OpenAI 的 `image_url`（base64），PDF / TXT 会先在手机上提取文字再发送；
 - 出门在外使用需要隧道地址，电脑端配置见本机 `C:\Users\15035\llm\README.md`；

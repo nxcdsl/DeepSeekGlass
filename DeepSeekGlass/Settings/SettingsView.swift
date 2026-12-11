@@ -41,6 +41,12 @@ struct SettingsView: View {
         }
         .toolbar(.hidden, for: .tabBar)
         .onAppear { keyDraft = settings.apiKey }
+        .onChange(of: settings.provider) { _, _ in
+            // Each mode keeps its own key; never carry the other one over.
+            keyDraft = settings.apiKey
+            verifyMessage = nil
+            verifyOK = false
+        }
         .sheet(isPresented: $showLogShare) {
             ShareSheet(items: [APIDebugLogger.logURL])
         }

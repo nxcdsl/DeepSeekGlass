@@ -422,7 +422,11 @@ final class AppSettings {
         didSet { defaults.set(generatesTitle, forKey: Keys.generatesTitle) }
     }
 
-    private(set) var apiKey: String
+    private var storedKeys: [APIProvider: String] = [:]
+
+    /// The key belonging to the currently selected provider. Each provider has
+    /// its own keychain entry, so switching modes never reuses the other key.
+    var apiKey: String { storedKeys[provider] ?? "" }
 
     var hasAPIKey: Bool { !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -501,19 +505,23 @@ final class AppSettings {
         maxTokens = defaults.object(forKey: Keys.maxTokens) as? Int ?? 8192
         topP = defaults.object(forKey: Keys.topP) as? Double ?? 1.0
         generatesTitle = defaults.object(forKey: Keys.generatesTitle) as? Bool ?? true
-        apiKey = APIKeyInput.clean(KeychainStore.readAPIKey())
+        var keys: [APIProvider: String] = [:]
+        for item in APIProvider.allCases {
+            keys[item] = APIKeyInput.clean(KeychainStore.readAPIKey(for: item))
+        }
+        storedKeys = keys
         ThemeManager.preset = theme
     }
 
     func saveAPIKey(_ value: String) {
         let clean = APIKeyInput.clean(value)
-        KeychainStore.saveAPIKey(clean)
-        apiKey = clean
+        KeychainStore.saveAPIKey(clean, for: provider)
+        storedKeys[provider] = clean
     }
 
     func clearAPIKey() {
-        KeychainStore.deleteAPIKey()
-        apiKey = ""
+        KeychainStore.deleteAPIKey(for: provider)
+        storedKeys[provider] = ""
     }
 
     private enum Keys {
