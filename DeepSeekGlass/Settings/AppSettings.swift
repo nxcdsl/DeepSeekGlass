@@ -232,6 +232,36 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+// MARK: - API provider
+
+enum APIProvider: String, CaseIterable, Identifiable, Sendable {
+    case deepseek
+    case openAICompatible
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .deepseek: return "DeepSeek 官方"
+        case .openAICompatible: return "本地 / 兼容 OpenAI"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .deepseek: return "官方接口，支持深度思考、联网搜索、语音输入"
+        case .openAICompatible: return "自己的电脑：llama.cpp / Ollama / LM Studio / 任意兼容服务"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .deepseek: return "cloud.fill"
+        case .openAICompatible: return "desktopcomputer"
+        }
+    }
+}
+
 // MARK: - API key input
 
 enum APIKeyInput {
@@ -284,6 +314,10 @@ enum APIKeyInput {
 @Observable
 final class AppSettings {
     private let defaults = UserDefaults.standard
+
+    var provider: APIProvider {
+        didSet { defaults.set(provider.rawValue, forKey: Keys.provider) }
+    }
 
     var baseURL: String {
         didSet { defaults.set(baseURL, forKey: Keys.baseURL) }
@@ -392,6 +426,9 @@ final class AppSettings {
 
     var hasAPIKey: Bool { !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// DeepSeek-only features (thinking budget, web search, server-side ASR).
+    var supportsDeepSeekExtras: Bool { provider == .deepseek }
+
     var modelOptions: [ModelOption] {
         [
             ModelOption(id: "deepseek-flash", name: "DeepSeek Flash"),
@@ -400,7 +437,25 @@ final class AppSettings {
     }
 
     var modelDisplayName: String {
-        modelOptions.first { $0.id == model }?.name ?? model
+        if provider == .openAICompatible {
+            let value = effectiveModel
+            return value.isEmpty ? "未设置模型" : value
+        }
+        return modelOptions.first { $0.id == model }?.name ?? model
+    }
+
+    /// The model id actually sent to the server.
+    var effectiveModel: String {
+        let value = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if provider == .openAICompatible {
+            return value.isEmpty ? "qwen3-vl-8b" : value
+        }
+        return value.isEmpty ? "deepseek-flash" : value
+    }
+
+    var displayBaseURL: String {
+        let value = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? "未设置" : value
     }
 
     var effectiveSystemPrompt: String {
@@ -420,6 +475,7 @@ final class AppSettings {
     }
 
     init() {
+        provider = APIProvider(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .deepseek
         baseURL = defaults.string(forKey: Keys.baseURL) ?? "https://api.deepseek.com"
         model = defaults.string(forKey: Keys.model) ?? "deepseek-flash"
         deepThinking = defaults.object(forKey: Keys.deepThinking) as? Bool ?? true
@@ -461,6 +517,7 @@ final class AppSettings {
     }
 
     private enum Keys {
+        static let provider = "settings.provider"
         static let baseURL = "settings.baseURL"
         static let model = "settings.model"
         static let deepThinking = "settings.deepThinking"

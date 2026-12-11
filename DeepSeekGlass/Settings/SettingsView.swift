@@ -69,7 +69,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text("设置")
                 .dsFont(30, weight: .bold)
-            Text("只接你自己的 DeepSeek API")
+            Text("DeepSeek 官方，或你自己电脑上的模型")
                 .dsFont(12)
                 .foregroundStyle(.tertiary)
         }
@@ -82,158 +82,308 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 7) {
             sectionTitle("API 接入")
 
-            SettingsCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "key.fill")
-                            .dsFont(12)
-                            .foregroundStyle(Theme.accent)
-                        Text("DeepSeek API Key")
-                            .dsFont(14, weight: .medium)
-                        Spacer()
-                        Text(settings.hasAPIKey ? "已保存" : "未填写")
-                            .dsFont(11)
-                            .foregroundStyle(settings.hasAPIKey ? Color.green : Color.orange)
-                    }
+            providerCard(settings: settings)
 
-                    SecureField("sk-…", text: $keyDraft)
-                        .dsFont(15)
-                        .textFieldStyle(.plain)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(.horizontal, 12)
-                        .frame(height: 42)
-                        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    HStack(spacing: 10) {
-                        Button {
-                            let key = APIKeyInput.clean(keyDraft)
-                            if let problem = APIKeyInput.problem(for: key, baseURL: settings.baseURL) {
-                                verifyMessage = problem
-                                verifyOK = false
-                                Haptics.warning()
-                                return
-                            }
-                            keyDraft = key
-                            settings.saveAPIKey(key)
-                            verifyMessage = "已保存在本机钥匙串"
-                            verifyOK = true
-                            Haptics.success()
-                        } label: {
-                            Text("保存")
-                                .dsFont(13, weight: .semibold)
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 18)
-                                .frame(height: 34)
-                                .background(Theme.accent, in: Capsule())
-                        }
-                        .buttonStyle(GlassPressStyle())
-
-                        Button {
-                            verify(settings: settings)
-                        } label: {
-                            HStack(spacing: 5) {
-                                if verifying { ProgressView().controlSize(.mini) }
-                                Text(verifying ? "验证中" : "验证连接")
-                                    .dsFont(13, weight: .medium)
-                            }
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 15)
-                            .frame(height: 34)
-                            .background(Theme.accent.opacity(0.10), in: Capsule())
-                        }
-                        .buttonStyle(GlassPressStyle())
-                        .disabled(verifying)
-
-                        Spacer()
-                    }
-
-                    if let verifyMessage {
-                        Text(verifyMessage)
-                            .dsFont(11)
-                            .foregroundStyle(verifyOK ? Color.green : Color.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Text("Key 只保存在本机钥匙串，不会上传到别处。到 platform.deepseek.com 创建。")
-                        .dsFont(10)
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(14)
+            if settings.provider == .deepseek {
+                deepSeekKeyCard(settings: settings)
+                deepSeekModelCard(settings: settings)
+            } else {
+                localServerCard(settings: settings)
             }
+        }
+    }
 
-            SettingsCard {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("模型")
-                            .dsFont(15)
-                        Spacer()
-                        Menu {
-                            ForEach(settings.modelOptions) { option in
-                                Button {
-                                    settings.model = option.id
-                                } label: {
-                                    if settings.model == option.id {
-                                        Label(option.name, systemImage: "checkmark")
-                                    } else {
-                                        Text(option.name)
-                                    }
-                                }
+    private func providerCard(settings: AppSettings) -> some View {
+        SettingsCard {
+            VStack(spacing: 0) {
+                ForEach(APIProvider.allCases) { item in
+                    Button {
+                        guard settings.provider != item else { return }
+                        settings.provider = item
+                        verifyMessage = nil
+                        verifyOK = false
+                        if item == .openAICompatible {
+                            if settings.baseURL.contains("api.deepseek.com") {
+                                settings.baseURL = "http://192.168.1.103:8081/v1"
                             }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(settings.modelDisplayName)
-                                    .dsFont(14)
-                                    .foregroundStyle(.secondary)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .dsFont(9, weight: .semibold)
-                                    .foregroundStyle(.tertiary)
+                            if settings.model.hasPrefix("deepseek-") {
+                                settings.model = "qwen3-vl-8b"
+                            }
+                        } else {
+                            if !settings.baseURL.contains("api.deepseek.com") {
+                                settings.baseURL = "https://api.deepseek.com"
+                            }
+                            if !settings.model.hasPrefix("deepseek-") {
+                                settings.model = "deepseek-flash"
                             }
                         }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(height: 50)
-
-                    SettingsDivider()
-
-                    DisclosureGroup(isExpanded: $showAdvanced) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text("API 地址")
-                                .dsFont(11)
-                                .foregroundStyle(.tertiary)
-                            TextField("https://api.deepseek.com", text: Binding(
-                                get: { settings.baseURL },
-                                set: { settings.baseURL = $0 }
-                            ))
-                            .dsFont(13)
-                            .textFieldStyle(.plain)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .padding(.horizontal, 10)
-                            .frame(height: 38)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text("一般不用改。走代理或中转时再填。")
-                                .dsFont(10)
-                                .foregroundStyle(.tertiary)
+                        Haptics.selection()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: item.icon)
+                                .dsFont(14)
+                                .foregroundStyle(settings.provider == item ? Theme.accent : Color.secondary)
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title)
+                                    .dsFont(15, weight: .medium)
+                                    .foregroundStyle(.primary)
+                                Text(item.subtitle)
+                                    .dsFont(11)
+                                    .foregroundStyle(.tertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer()
+                            if settings.provider == item {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Theme.accent)
+                            }
                         }
                         .padding(.horizontal, 14)
-                        .padding(.bottom, 12)
-                    } label: {
-                        Text("高级")
-                            .dsFont(13)
-                            .foregroundStyle(.secondary)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .buttonStyle(.plain)
+
+                    if item.id != APIProvider.allCases.last?.id {
+                        SettingsDivider()
+                    }
                 }
             }
         }
     }
 
+    private func deepSeekKeyCard(settings: AppSettings) -> some View {
+        SettingsCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "key.fill")
+                        .dsFont(12)
+                        .foregroundStyle(Theme.accent)
+                    Text("DeepSeek API Key")
+                        .dsFont(14, weight: .medium)
+                    Spacer()
+                    Text(settings.hasAPIKey ? "已保存" : "未填写")
+                        .dsFont(11)
+                        .foregroundStyle(settings.hasAPIKey ? Color.green : Color.orange)
+                }
+
+                SecureField("sk-…", text: $keyDraft)
+                    .dsFont(15)
+                    .textFieldStyle(.plain)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .frame(height: 42)
+                    .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                keyButtons(settings: settings)
+
+                if let verifyMessage {
+                    Text(verifyMessage)
+                        .dsFont(11)
+                        .foregroundStyle(verifyOK ? Color.green : Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("Key 只保存在本机钥匙串，不会上传到别处。到 platform.deepseek.com 创建。")
+                    .dsFont(10)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+        }
+    }
+
+    private func deepSeekModelCard(settings: AppSettings) -> some View {
+        SettingsCard {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("模型")
+                        .dsFont(15)
+                    Spacer()
+                    Menu {
+                        ForEach(settings.modelOptions) { option in
+                            Button {
+                                settings.model = option.id
+                            } label: {
+                                if settings.model == option.id {
+                                    Label(option.name, systemImage: "checkmark")
+                                } else {
+                                    Text(option.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(settings.modelDisplayName)
+                                .dsFont(14)
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .dsFont(9, weight: .semibold)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 50)
+
+                SettingsDivider()
+
+                DisclosureGroup(isExpanded: $showAdvanced) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("API 地址")
+                            .dsFont(11)
+                            .foregroundStyle(.tertiary)
+                        TextField("https://api.deepseek.com", text: Binding(
+                            get: { settings.baseURL },
+                            set: { settings.baseURL = $0 }
+                        ))
+                        .dsFont(13)
+                        .textFieldStyle(.plain)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .padding(.horizontal, 10)
+                        .frame(height: 38)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Text("一般不用改。走代理或中转时再填。")
+                            .dsFont(10)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
+                } label: {
+                    Text("高级")
+                        .dsFont(13)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private func localServerCard(settings: AppSettings) -> some View {
+        SettingsCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "server.rack")
+                        .dsFont(12)
+                        .foregroundStyle(Theme.accent)
+                    Text("本地服务")
+                        .dsFont(14, weight: .medium)
+                    Spacer()
+                    Text(settings.baseURL.isEmpty ? "未填写" : "已配置")
+                        .dsFont(11)
+                        .foregroundStyle(settings.baseURL.isEmpty ? Color.orange : Color.green)
+                }
+
+                Text("服务地址")
+                    .dsFont(11)
+                    .foregroundStyle(.tertiary)
+                TextField("http://192.168.1.103:8081/v1", text: Binding(
+                    get: { settings.baseURL },
+                    set: { settings.baseURL = $0 }
+                ))
+                .dsFont(13)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                Text("模型名")
+                    .dsFont(11)
+                    .foregroundStyle(.tertiary)
+                TextField("qwen3-vl-8b", text: Binding(
+                    get: { settings.model },
+                    set: { settings.model = $0 }
+                ))
+                .dsFont(13)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                SecureField("API Key（本地网关需要）", text: $keyDraft)
+                    .dsFont(14)
+                    .textFieldStyle(.plain)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                keyButtons(settings: settings)
+
+                if let verifyMessage {
+                    Text(verifyMessage)
+                        .dsFont(11)
+                        .foregroundStyle(verifyOK ? Color.green : Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("电脑和手机在同一 Wi-Fi 时填电脑内网地址；在外面用需要隧道地址。地址末尾带 /v1，Key 就是电脑上 start-api.ps1 打印的那串。")
+                    .dsFont(10)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+        }
+    }
+
+    private func keyButtons(settings: AppSettings) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                let key = APIKeyInput.clean(keyDraft)
+                if settings.hasAPIKey, let problem = APIKeyInput.problem(for: key, baseURL: settings.baseURL) {
+                    verifyMessage = problem
+                    verifyOK = false
+                    Haptics.warning()
+                    return
+                }
+                keyDraft = key
+                settings.saveAPIKey(key)
+                verifyMessage = key.isEmpty ? "已清空本机 Key" : "已保存在本机钥匙串"
+                verifyOK = true
+                Haptics.success()
+            } label: {
+                Text("保存")
+                    .dsFont(13, weight: .semibold)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .frame(height: 34)
+                    .background(Theme.accent, in: Capsule())
+            }
+            .buttonStyle(GlassPressStyle())
+
+            Button {
+                verify(settings: settings)
+            } label: {
+                HStack(spacing: 5) {
+                    if verifying { ProgressView().controlSize(.mini) }
+                    Text(verifying ? "验证中" : "验证连接")
+                        .dsFont(13, weight: .medium)
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 15)
+                .frame(height: 34)
+                .background(Theme.accent.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(GlassPressStyle())
+            .disabled(verifying)
+
+            Spacer()
+        }
+    }
+
     private func verify(settings: AppSettings) {
         let key = APIKeyInput.clean(keyDraft)
-        if let problem = APIKeyInput.problem(for: key, baseURL: settings.baseURL) {
+        if settings.hasAPIKey, let problem = APIKeyInput.problem(for: key, baseURL: settings.baseURL) {
             verifyMessage = problem
             verifyOK = false
             Haptics.warning()
@@ -245,12 +395,21 @@ struct SettingsView: View {
         verifyMessage = nil
         Task {
             do {
-                let client = DeepSeekClient(baseURL: settings.baseURL, apiKey: key)
+                let client = DeepSeekClient(baseURL: settings.baseURL, apiKey: key, provider: settings.provider)
                 try await client.validate()
+                var detail = "连接正常，可以开始对话了"
+                if settings.provider == .openAICompatible {
+                    let ids = (try? await client.fetchModelIDs()) ?? []
+                    if !ids.isEmpty {
+                        detail = "连接正常 · 可用模型：" + ids.prefix(3).joined(separator: "、")
+                    } else {
+                        detail = "连接正常"
+                    }
+                }
                 await MainActor.run {
                     verifying = false
                     verifyOK = true
-                    verifyMessage = "连接正常，可以开始对话了"
+                    verifyMessage = detail
                     Haptics.success()
                 }
             } catch {

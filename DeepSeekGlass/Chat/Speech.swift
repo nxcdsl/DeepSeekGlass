@@ -144,7 +144,7 @@ final class VoiceController {
         phase = .transcribing
         level = 0
         let wav = AudioCapture.wav(pcm: pcm)
-        let client = DeepSeekClient(baseURL: settings.baseURL, apiKey: settings.apiKey)
+        let client = DeepSeekClient(baseURL: settings.baseURL, apiKey: settings.apiKey, provider: settings.provider)
         do {
             let text = try await client.transcribe(wav: wav)
             phase = .idle

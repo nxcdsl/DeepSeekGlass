@@ -57,12 +57,12 @@ final class ChatEngine {
         guard !isStreaming else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !pending.isEmpty else { return }
-        guard settings.hasAPIKey else {
+        if settings.provider == .deepseek && !settings.hasAPIKey {
             errorMessage = "还没有填 DeepSeek API Key。到「设置」里填上就能聊了。"
             return
         }
         let apiKey = APIKeyInput.clean(settings.apiKey)
-        if let problem = APIKeyInput.problem(for: apiKey, baseURL: settings.baseURL) {
+        if settings.hasAPIKey, let problem = APIKeyInput.problem(for: apiKey, baseURL: settings.baseURL) {
             errorMessage = problem
             return
         }
@@ -179,7 +179,7 @@ final class ChatEngine {
             debugMessageCount = 0
         }
 
-        let client = DeepSeekClient(baseURL: settings.baseURL, apiKey: settings.apiKey)
+        let client = DeepSeekClient(baseURL: settings.baseURL, apiKey: settings.apiKey, provider: settings.provider)
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -579,13 +579,12 @@ final class ChatEngine {
             ? settings.temperature
             : (settings.persona == .companion ? 0.8 : 0.6)
         var body: [String: Any] = [
-            "model": settings.model,
+            "model": settings.effectiveModel,
             "max_tokens": settings.maxTokens,
             "stream": true,
             "temperature": temperature,
             "top_p": settings.topP,
-            "messages": messages,
-            "title": ["enabled": settings.generatesTitle && level.allowsTitle && conversation.titleGenerated != true]
+            "messages": messages
         ]
 
         var system = settings.effectiveSystemPrompt
@@ -595,15 +594,20 @@ final class ChatEngine {
         }
         if !system.isEmpty { body["system"] = system }
 
-        body["thinking"] = ["type": deepThinking ? "enabled" : "disabled"]
-        if deepThinking {
-            body["output_config"] = ["effort": settings.effort.rawValue]
-        }
-        if webSearch {
-            body["tools"] = [
-                ["type": "deepseek_web_search", "name": "deepseek_web_search"],
-                ["type": "deepseek_read_url", "name": "deepseek_read_url"]
-            ]
+        if settings.supportsDeepSeekExtras {
+            body["title"] = ["enabled": settings.generatesTitle && level.allowsTitle && conversation.titleGenerated != true]
+            body["thinking"] = ["type": deepThinking ? "enabled" : "disabled"]
+            if deepThinking {
+                body["output_config"] = ["effort": settings.effort.rawValue]
+            }
+            if webSearch {
+                body["tools"] = [
+                    ["type": "deepseek_web_search", "name": "deepseek_web_search"],
+                    ["type": "deepseek_read_url", "name": "deepseek_read_url"]
+                ]
+            }
+        } else {
+            body["title"] = ["enabled": false]
         }
 
         return try? JSONSerialization.data(withJSONObject: body)
